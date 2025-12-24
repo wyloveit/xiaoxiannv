@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>小仙女的专属苹果</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(135deg, #1a472a 0%, #0c2461 50%, #8b0000 100%);
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            position: relative;
+        }
+
+        /* Canvas全屏显示 + 强制硬件加速 - 关键：提升烟花Canvas层级 */
+        #snowCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 1; /* 雪花在最底层 */
+            background: transparent !important;
+            transform: translateZ(0);
+            will-change: transform;
+        }
+        
+        #fireworksCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 999; /* 烟花层级拉满，确保覆盖所有元素 */
+            background: transparent !important;
+            transform: translateZ(0);
+            will-change: transform;
+            -webkit-transform: translateZ(0);
+        }
+
+        /* 容器样式 - 降低容器层级，确保烟花在上方 */
+        .container {
+            text-align: center;
+            padding: 40px;
+            background: rgba(0, 0, 0, 0.5);
+            border-radius: 20px;
+            box-shadow: 0 0 30px rgba(255, 255, 255, 0.2);
+            max-width: 800px;
+            z-index: 10; /* 容器层级低于烟花 */
+            position: relative;
+            margin: 0 auto; /* 容器整体居中 */
+        }
+
+        /* 苹果容器居中优化 - 核心调整 */
+        .apple-container {
+            margin: 30px auto; /* 上下30px，左右自动居中 */
+            position: relative;
+            display: block; /* 改为block确保margin:auto生效 */
+            width: fit-content; /* 宽度适配内容 */
+            z-index: 11; /* 苹果本身层级，但烟花Canvas仍在更上层 */
+        }
+
+        .apple-image {
+            width: 250px;
+            height: 250px;
+            border-radius: 50%;
+            border: 5px solid #fff;
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.8);
+            transition: transform 0.3s ease;
+            cursor: pointer;
+            object-fit: cover;
+            position: relative;
+            z-index: 12; /* 苹果图片层级，但烟花Canvas是独立层级仍在上方 */
+            display: block; /* 确保图片本身也居中 */
+            margin: 0 auto; /* 图片在容器内居中 */
+        }
+
+        .apple-image:hover {
+            transform: scale(1.05);
+        }
+
+        .apple-container::before,
+        .apple-container::after {
+            content: "✨";
+            font-size: 40px;
+            position: absolute;
+            animation: sparkle 1s infinite alternate;
+            z-index: 13;
+        }
+
+        .apple-container::before {
+            left: -50px;
+            top: 20px;
+        }
+
+        .apple-container::after {
+            right: -50px;
+            bottom: 20px;
+        }
+
+        /* 修复：文字层级和显示逻辑 - 核心调整：字体缩小20% */
+        .firework-message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 4.8em; /* 原6em → 缩小20% = 4.8em */
+            font-weight: bold;
+            color: #fff;
+            text-shadow: 0 0 30px #ff0, 0 0 60px #ff0, 0 0 90px #ff0;
+            opacity: 0;
+            transition: opacity 0.8s ease;
+            z-index: 1001; /* 确保文字在烟花之上 */
+            pointer-events: none;
+            text-align: center;
+            width: 100%;
+        }
+
+        .firework-message.show {
+            opacity: 1;
+            animation: pulse 1.5s infinite alternate;
+        }
+
+        /* 移动端文字同步缩小20% */
+        @media (max-width: 768px) {
+            .firework-message {
+                font-size: 3.2em; /* 原4em → 缩小20% = 3.2em */
+            }
+        }
+
+        .hint-text {
+            font-size: 1.2em;
+            margin: 20px 0;
+            color: #ffd700;
+            text-shadow: 0 0 10px #ffd700;
+        }
+
+        .content {
+            margin: 20px 0;
+            line-height: 1.6;
+            font-size: 1.1em;
+        }
+
+        .features {
+            display: flex;
+            justify-content: space-between;
+            margin: 30px 0;
+            gap: 20px;
+        }
+
+        .feature {
+            flex: 1;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            transition: transform 0.3s ease;
+        }
+
+        .feature:hover {
+            transform: translateY(-5px);
+            background: rgba(255, 255, 255, 0.15);
+        }
+
+        .feature h3 {
+            color: #ffd700;
+            margin-bottom: 10px;
+        }
+
+        .controls {
+            margin: 30px 0;
+        }
+
+        .controls button {
+            background: linear-gradient(45deg, #ff6b6b, #ff8e53);
+            border: none;
+            color: white;
+            padding: 10px 20px;
+            margin: 0 5px;
+            border-radius: 30px;
+            cursor: pointer;
+            font-size: 1em;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            position: relative;
+            z-index: 14;
+        }
+
+        .controls button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+            background: linear-gradient(45deg, #ff5252, #ff7043);
+        }
+
+        .footer {
+            margin-top: 40px;
+            padding-top: 20px;
+            border-top: 1px solid rgba(255, 255, 255, 0.2);
+            font-size: 0.9em;
+            color: #ccc;
+        }
+
+        @keyframes sparkle {
+            0% { transform: scale(1); }
+            100% { transform: scale(1.2); }
+        }
+
+        @keyframes pulse {
+            0% { transform: translate(-50%, -50%) scale(1); }
+            100% { transform: translate(-50%, -50%) scale(1.1); }
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            h1 {
+                font-size: 2em;
+            }
+            
+            .apple-image {
+                max-width: 200px;
+                max-height: 200px;
+            }
+            
+            .apple-container::before,
+            .apple-container::after {
+                font-size: 30px;
+                left: -30px;
+                right: -30px;
+            }
+            
+            .features {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="snowCanvas"></canvas>
+    <canvas id="fireworksCanvas"></canvas>
+    <div class="firework-message" id="fireworkMessage">吃了这个苹果，愿仙女平平安安，无病无灾，当然钱也不能少，月月爆单！</div>
+    
+    <div class="container">
+        <h1>🍎 小仙女的专属苹果 🍎</h1>
+        <h2>这个苹果和别的不一样</h2>
+        
+        <div class="apple-container">
+            <img src="https://img.zhaotu.com/temp_ele/20241204/17bd5bf7491d032ea3c080c82921a8c4.png" 
+                 alt="圣诞苹果" 
+                 class="apple-image"
+                 id="appleImage"
+                 onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"300\" height=\"300\"><rect width=\"100%\" height=\"100%\" fill=\"%23ff6b6b\"/><text x=\"50%\" y=\"50%\" font-family=\"Arial\" font-size=\"24\" fill=\"white\" text-anchor=\"middle\" dy=\".3em\"></text></svg>'">
+        </div>
+        
+        <div class="hint-text">✨ 鼠标移到苹果有惊喜 ✨</div>
+        
+        <div class="features">
+            <div class="feature">
+                <h3>🍎 圣诞苹果</h3>
+                <p>苹果象征着平安、健康和祝福，是我对你美好的祝愿。</p>
+            </div>
+        </div>
+        
+        <div class="controls">
+            <button onclick="changeSnowCount(50)">少量雪花</button>
+            <button onclick="changeSnowCount(150)">中等雪花</button>
+            <button onclick="changeSnowCount(300)">大量雪花</button>
+            <button onclick="toggleSnow()">暂停/继续</button>
+            <button onclick="resetSnow()">重置雪花</button>
+            <button onclick="triggerFirework()">手动触发快速连发烟花</button>
+        </div>
+   
+    </div>
+
+    <script>
+        // ========== 1. 初始化Canvas ==========
+        const snowCanvas = document.getElementById('snowCanvas');
+        const snowCtx = snowCanvas.getContext('2d');
+        const fireworksCanvas = document.getElementById('fireworksCanvas');
+        const fireworksCtx = fireworksCanvas.getContext('2d');
+        const appleImage = document.getElementById('appleImage');
+        const fireworkMessage = document.getElementById('fireworkMessage');
+        
+        // 强制全屏Canvas + 同步渲染
+        function resizeCanvas() {
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            
+            snowCanvas.width = w;
+            snowCanvas.height = h;
+            snowCanvas.style.width = `${w}px`;
+            snowCanvas.style.height = `${h}px`;
+            
+            fireworksCanvas.width = w;
+            fireworksCanvas.height = h;
+            fireworksCanvas.style.width = `${w}px`;
+            fireworksCanvas.style.height = `${h}px`;
+            
+            snowCtx.clearRect(0, 0, w, h);
+            fireworksCtx.clearRect(0, 0, w, h);
+            
+            snowCanvas.offsetHeight;
+            fireworksCanvas.offsetHeight;
+        }
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            resizeCanvas();
+            initSnowflakes();
+            animateSnow();
+        });
+        window.addEventListener('resize', resizeCanvas);
+        
+        // ========== 2. 雪花系统 ==========
+        let snowflakes = [];
+        let snowflakeCount = 150;
+        let isSnowing = true;
+        let snowAnimationId = null;
+        
+        class Snowflake {
+            constructor() {
+                this.reset();
+            }
+            
+            reset() {
+                this.x = Math.random() * snowCanvas.width;
+                this.y = Math.random() * snowCanvas.height * -0.5;
+                this.radius = Math.random() * 4 + 1;
+                this.speed = Math.random() * 1.5 + 0.3;
+                this.opacity = Math.random() * 0.5 + 0.3;
+                this.wind = Math.random() * 0.3 - 0.15;
+                this.windChange = 0;
+                this.rotation = Math.random() * Math.PI * 2;
+                this.rotationSpeed = Math.random() * 0.02 - 0.01;
+            }
+            
+            update() {
+                this.y += this.speed;
+                this.x += this.wind;
+                this.windChange += Math.random() * 0.05 - 0.025;
+                this.wind += this.windChange * 0.05;
+                if (Math.abs(this.wind) > 0.3) this.wind *= 0.9;
+                this.rotation += this.rotationSpeed;
+                
+                if (this.y > snowCanvas.height) {
+                    this.reset();
+                    this.y = -this.radius;
+                }
+                if (this.x > snowCanvas.width + this.radius) this.x = -this.radius;
+                else if (this.x < -this.radius) this.x = snowCanvas.width + this.radius;
+            }
+            
+            draw() {
+                snowCtx.save();
+                snowCtx.translate(this.x, this.y);
+                snowCtx.rotate(this.rotation);
+                
+                snowCtx.beginPath();
+                const sides = 6;
+                const angle = (Math.PI * 2) / sides;
+                for (let i = 0; i < sides; i++) {
+                    const px = Math.cos(angle * i) * this.radius;
+                    const py = Math.sin(angle * i) * this.radius;
+                    i === 0 ? snowCtx.moveTo(px, py) : snowCtx.lineTo(px, py);
+                }
+                snowCtx.closePath();
+                
+                snowCtx.fillStyle = `rgba(255, 255, 255, ${this.opacity})`;
+                snowCtx.fill();
+                snowCtx.shadowBlur = 10;
+                snowCtx.shadowColor = 'rgba(255, 255, 255, 0.8)';
+                
+                snowCtx.restore();
+            }
+        }
+        
+        function initSnowflakes(count = snowflakeCount) {
+            snowflakes = [];
+            for (let i = 0; i < count; i++) {
+                snowflakes.push(new Snowflake());
+            }
+        }
+        
+        function animateSnow() {
+            snowAnimationId = requestAnimationFrame(animateSnow);
+            
+            if (!isSnowing) return;
+            
+            snowCtx.fillStyle = 'rgba(26, 71, 42, 0.05)';
+            snowCtx.fillRect(0, 0, snowCanvas.width, snowCanvas.height);
+            snowCtx.shadowBlur = 0;
+            snowCtx.shadowColor = 'transparent';
+            
+            snowflakes.forEach(flake => {
+                flake.update();
+                flake.draw();
+            });
+        }
+        
+        // ========== 3. 快速连发超长烟花系统（彻底修复多形态） ==========
+        let fireworks = [];
+        let fireworkAnimationId = null;
+        let fireworkTimer = null; 
+        let fireworkRepeatTimer = null;
+        
+        // 修复：烟花粒子类 - 确保四种形态参数完全独立且可见
+        class FireworkParticle {
+            constructor(x, y, type) {
+                this.x = x;
+                this.y = y;
+                this.type = type;
+                this.baseColor = this.getRandomColor(type);
+                this.currentColor = this.baseColor;
+                this.birthTime = Date.now();
+                this.trail = [];
+                this.maxTrailLength = 5; // 缩短拖尾，避免形态混淆
+                this.brightness = Math.random() * 0.5 + 0.9;
+
+                // 核心修复：每种形态参数完全独立，速度/物理属性适配形态
+                switch(type) {
+                    case 'explode': // 爆炸型 - 向四周扩散
+                        this.size = Math.random() * 6 + 3;
+                        this.speed = Math.random() * 4 + 2; // 适中速度，确保扩散可见
+                        this.alpha = 1;
+                        this.decay = 0.01;
+                        this.angle = Math.random() * Math.PI * 2; // 360°随机角度
+                        this.vx = Math.cos(this.angle) * this.speed;
+                        this.vy = Math.sin(this.angle) * this.speed;
+                        this.gravity = 0.03;
+                        this.friction = 0.98;
+                        this.colorFadeSpeed = 3000;
+                        break;
+                        
+                    case 'tassel': // 流苏型 - 向下飘落的长条
+                        this.size = Math.random() * 3 + 1;
+                        this.length = Math.random() * 25 + 10;
+                        this.speed = Math.random() * 1.5 + 0.5;
+                        this.alpha = 1;
+                        this.decay = 0.008;
+                        this.angle = (Math.random() * 0.8 + 1.1) * Math.PI; // 向下的角度
+                        this.vx = Math.cos(this.angle) * this.speed;
+                        this.vy = Math.sin(this.angle) * this.speed;
+                        this.sway = Math.random() * 1.2;
+                        this.swaySpeed = Math.random() * 0.005 + 0.002;
+                        this.colorFadeSpeed = 4000;
+                        break;
+                        
+                    case 'jet': // 喷射型 - 向上直冲
+                        this.size = Math.random() * 5 + 2;
+                        this.speed = Math.random() * 6 + 3;
+                        this.alpha = 1;
+                        this.decay = 0.012;
+                        this.angle = Math.random() * Math.PI / 6 - Math.PI / 12; // 向上小角度
+                        this.vx = Math.cos(this.angle) * this.speed;
+                        this.vy = Math.sin(this.angle) * this.speed * -1; // 向上运动
+                        this.friction = 0.98;
+                        this.colorFadeSpeed = 2500;
+                        break;
+                        
+                    case 'star': // 星光型 - 缓慢闪烁的五角星
+                        this.size = Math.random() * 4 + 2;
+                        this.speed = Math.random() * 2 + 0.5;
+                        this.alpha = 1;
+                        this.decay = 0.007;
+                        this.angle = Math.random() * Math.PI * 2;
+                        this.vx = Math.cos(this.angle) * this.speed;
+                        this.vy = Math.sin(this.angle) * this.speed;
+                        this.twinkle = Math.random() * 1;
+                        this.twinkleSpeed = Math.random() * 0.004 + 0.002;
+                        this.colorFadeSpeed = 5000;
+                        break;
+                }
+            }
+            
+            getRandomColor(type) {
+                const colorMaps = {
+                    explode: ['#FF3333', '#FF9900', '#FFFF33', '#33FF33', '#3399FF', '#CC33FF'],
+                    tassel: ['#FF6699', '#FF3366', '#CC0066', '#FFCC00', '#FF9933'],
+                    jet: ['#33CCFF', '#0099FF', '#0066CC', '#66FFFF', '#99CCFF'],
+                    star: ['#FFFFFF', '#FFFFCC', '#FFDD00', '#FFBB00', '#FFFF99']
+                };
+                return colorMaps[type][Math.floor(Math.random() * colorMaps[type].length)];
+            }
+            
+            updateColor() {
+                const elapsed = Date.now() - this.birthTime;
+                const progress = Math.min(elapsed / this.colorFadeSpeed, 1);
+                const rgb = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(this.baseColor);
+                if (!rgb) return;
+                
+                const r = parseInt(rgb[1], 16);
+                const g = parseInt(rgb[2], 16);
+                const b = parseInt(rgb[3], 16);
+                
+                const fadeR = Math.floor(Math.min(r * (1 - progress * 0.2) * this.brightness, 255));
+                const fadeG = Math.floor(Math.min(g * (1 - progress * 0.2) * this.brightness, 255));
+                const fadeB = Math.floor(Math.min(b * (1 - progress * 0.2) * this.brightness, 255));
+                
+                this.currentColor = `rgb(${fadeR}, ${fadeG}, ${fadeB})`;
+            }
+            
+            updateTrail() {
+                this.trail.push({ x: this.x, y: this.y, alpha: this.alpha, size: this.size });
+                if (this.trail.length > this.maxTrailLength) {
+                    this.trail.shift();
+                }
+            }
+            
+            update() {
+                this.updateColor();
+                this.updateTrail();
+
+                // 修复：每种形态的物理运动逻辑完全独立
+                switch(this.type) {
+                    case 'explode':
+                        this.vx *= this.friction;
+                        this.vy *= this.friction;
+                        this.vy += this.gravity;
+                        break;
+                    case 'tassel':
+                        this.vx += Math.sin(Date.now() * this.swaySpeed + this.sway) * 0.1;
+                        this.vy += 0.05;
+                        this.sway *= 0.995;
+                        break;
+                    case 'jet':
+                        this.vx *= this.friction;
+                        this.vy *= this.friction;
+                        this.vy += 0.02; // 轻微重力，模拟上升减速
+                        break;
+                    case 'star':
+                        this.size = Math.sin(Date.now() * this.twinkleSpeed + this.twinkle) * 3 + 2;
+                        this.vx *= 0.99;
+                        this.vy *= 0.99;
+                        break;
+                }
+                
+                this.x += this.vx;
+                this.y += this.vy;
+                this.alpha -= this.decay;
+            }
+            
+            draw() {
+                if (this.alpha <= 0) return;
+
+                // 绘制拖尾（轻量化，不掩盖主体）
+                if (this.trail.length > 1) {
+                    fireworksCtx.save();
+                    for (let i = 0; i < this.trail.length - 1; i++) {
+                        const p1 = this.trail[i];
+                        const p2 = this.trail[i + 1];
+                        const trailAlpha = p1.alpha * (i / this.trail.length) * 0.5;
+                        const trailSize = p1.size * (i / this.trail.length) * 0.6;
+                        
+                        fireworksCtx.globalAlpha = trailAlpha;
+                        fireworksCtx.strokeStyle = this.currentColor;
+                        fireworksCtx.lineWidth = trailSize;
+                        fireworksCtx.lineCap = 'round';
+                        fireworksCtx.beginPath();
+                        fireworksCtx.moveTo(p1.x, p1.y);
+                        fireworksCtx.lineTo(p2.x, p2.y);
+                        fireworksCtx.stroke();
+                    }
+                    fireworksCtx.restore();
+                }
+                
+                // 核心修复：确保四种形态绘制逻辑完全可见
+                fireworksCtx.save();
+                fireworksCtx.globalAlpha = this.alpha;
+                
+                switch(this.type) {
+                    case 'explode': // 圆形爆炸粒子
+                        const gradient = fireworksCtx.createRadialGradient(
+                            this.x, this.y, 0,
+                            this.x, this.y, this.size
+                        );
+                        gradient.addColorStop(0, this.currentColor);
+                        gradient.addColorStop(1, 'transparent');
+                        fireworksCtx.fillStyle = gradient;
+                        fireworksCtx.beginPath();
+                        fireworksCtx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                        fireworksCtx.fill();
+                        break;
+                        
+                    case 'tassel': // 流苏长条
+                        fireworksCtx.translate(this.x, this.y);
+                        fireworksCtx.rotate(Math.sin(Date.now() * this.swaySpeed + this.sway) * 0.5);
+                        const tasselGrad = fireworksCtx.createLinearGradient(0, 0, 0, this.length);
+                        tasselGrad.addColorStop(0, this.currentColor);
+                        tasselGrad.addColorStop(1, 'transparent');
+                        fireworksCtx.fillStyle = tasselGrad;
+                        fireworksCtx.fillRect(-this.size/2, 0, this.size, this.length);
+                        break;
+                        
+                    case 'jet': // 喷射圆点
+                        const jetGrad = fireworksCtx.createRadialGradient(
+                            this.x, this.y, 0,
+                            this.x, this.y, this.size * 1.2
+                        );
+                        jetGrad.addColorStop(0, this.currentColor);
+                        jetGrad.addColorStop(1, 'transparent');
+                        fireworksCtx.fillStyle = jetGrad;
+                        fireworksCtx.beginPath();
+                        fireworksCtx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                        fireworksCtx.fill();
+                        break;
+                        
+                    case 'star': // 五角星星光
+                        fireworksCtx.fillStyle = this.currentColor;
+                        fireworksCtx.translate(this.x, this.y);
+                        fireworksCtx.rotate(Date.now() * this.twinkleSpeed + this.twinkle);
+                        fireworksCtx.beginPath();
+                        for (let i = 0; i < 5; i++) {
+                            const angle = (i * 2 * Math.PI / 5) - Math.PI / 2;
+                            const radius = i % 2 === 0 ? this.size : this.size / 2;
+                            const x = Math.cos(angle) * radius;
+                            const y = Math.sin(angle) * radius;
+                            i === 0 ? fireworksCtx.moveTo(x, y) : fireworksCtx.lineTo(x, y);
+                        }
+                        fireworksCtx.closePath();
+                        fireworksCtx.fill();
+                        break;
+                }
+                
+                fireworksCtx.restore();
+            }
+        }
+        
+        // 修复：创建单次烟花 - 确保四种形态数量均衡，位置集中
+        function createSingleFirework(x, y) {
+            // 1. 爆炸型（核心视觉）- 数量最多
+            for (let i = 0; i < 150; i++) {
+                fireworks.push(new FireworkParticle(x, y, 'explode'));
+            }
+            
+            // 2. 流苏型（辅助视觉）- 周围分布
+            const tasselPoints = [
+                [x - 80, y], [x + 80, y], [x, y - 80], [x, y + 80]
+            ];
+            tasselPoints.forEach(point => {
+                for (let j = 0; j < 40; j++) {
+                    fireworks.push(new FireworkParticle(point[0], point[1], 'tassel'));
+                }
+            });
+            
+            // 3. 喷射型（点缀）- 少量向上
+            for (let i = 0; i < 30; i++) {
+                fireworks.push(new FireworkParticle(x, y, 'jet'));
+            }
+            
+            // 4. 星光型（背景）- 随机分布
+            for (let i = 0; i < 60; i++) {
+                const rx = x + (Math.random() * 300 - 150);
+                const ry = y + (Math.random() * 200 - 100);
+                fireworks.push(new FireworkParticle(rx, ry, 'star'));
+            }
+            
+            if (!fireworkAnimationId) animateFireworks();
+        }
+        
+        // 修复：创建连发烟花 - 强制显示文字
+        function createFirework(x, y) {
+            // 清除旧定时器
+            clearTimeout(fireworkTimer);
+            clearInterval(fireworkRepeatTimer);
+            stopFireworks();
+            
+            // 强制显示文字（核心修复）
+            fireworkMessage.classList.add('show');
+            fireworks = [];
+            
+            // 首次绽放
+            createSingleFirework(x, y);
+            
+            // 连发逻辑：每2秒补放，持续20秒
+            let repeatCount = 0;
+            const maxRepeats = 9;
+            fireworkRepeatTimer = setInterval(() => {
+                repeatCount++;
+                const offsetX = x + (Math.random() * 150 - 75);
+                const offsetY = y + (Math.random() * 100 - 50);
+                createSingleFirework(offsetX, offsetY);
+                
+                if (repeatCount >= maxRepeats) {
+                    clearInterval(fireworkRepeatTimer);
+                }
+            }, 2000);
+            
+            // 20秒后结束
+            fireworkTimer = setTimeout(() => {
+                clearInterval(fireworkRepeatTimer);
+                stopFireworks();
+                fireworkMessage.classList.remove('show');
+            }, 20000);
+        }
+        
+        function stopFireworks() {
+            if (fireworkAnimationId) {
+                cancelAnimationFrame(fireworkAnimationId);
+                fireworkAnimationId = null;
+            }
+            fireworksCtx.clearRect(0, 0, fireworksCanvas.width, fireworksCanvas.height);
+            fireworks = [];
+        }
+        
+        function animateFireworks() {
+            fireworkAnimationId = requestAnimationFrame(animateFireworks);
+            
+            // 修复：画布清空更及时，避免粒子堆积掩盖形态
+            fireworksCtx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+            fireworksCtx.fillRect(0, 0, fireworksCanvas.width, fireworksCanvas.height);
+            
+            // 过滤掉透明粒子，提升性能
+            fireworks = fireworks.filter(p => {
+                p.update();
+                p.draw();
+                return p.alpha > 0.1;
+            });
+            
+            if (fireworks.length === 0) {
+                cancelAnimationFrame(fireworkAnimationId);
+                fireworkAnimationId = null;
+            }
+        }
+        
+        // ========== 4. 事件绑定（修复文字触发） ==========
+        appleImage.addEventListener('mouseenter', function(e) {
+            const rect = this.getBoundingClientRect();
+            const cx = rect.left + rect.width/2;
+            const cy = rect.top + rect.height/2;
+            // 强制触发文字显示 + 烟花
+            fireworkMessage.classList.add('show');
+            createFirework(cx, cy);
+        }, { passive: true });
+        
+        appleImage.addEventListener('mouseleave', function() {
+            clearTimeout(fireworkTimer);
+            clearInterval(fireworkRepeatTimer);
+            stopFireworks();
+            fireworkMessage.classList.remove('show');
+        }, { passive: true });
+        
+        appleImage.addEventListener('click', function(e) {
+            const rect = this.getBoundingClientRect();
+            const cx = rect.left + rect.width/2;
+            const cy = rect.top + rect.height/2;
+            fireworkMessage.classList.add('show');
+            createFirework(cx, cy);
+        }, { passive: true });
+        
+        // 修复手动触发函数
+        function triggerFirework() {
+            const x = window.innerWidth/2;
+            const y = window.innerHeight/2;
+            fireworkMessage.classList.add('show');
+            createFirework(x, y);
+        }
+        
+        function toggleSnow() {
+            isSnowing = !isSnowing;
+            if (isSnowing && !snowAnimationId) animateSnow();
+        }
+        
+        function changeSnowCount(count) {
+            snowflakeCount = count;
+            initSnowflakes(count);
+        }
+        
+        function resetSnow() {
+            initSnowflakes(snowflakeCount);
+        }
+        
+        // ========== 5. 页面可见性优化 ==========
+        document.addEventListener('visibilitychange', function() {
+            if (document.hidden) {
+                if (snowAnimationId) cancelAnimationFrame(snowAnimationId);
+                if (fireworkAnimationId) cancelAnimationFrame(fireworkAnimationId);
+            } else {
+                if (isSnowing) animateSnow();
+                if (fireworks.length > 0) animateFireworks();
+            }
+        });
+        
+        window.addEventListener('focus', () => {
+            resizeCanvas();
+            if (isSnowing && !snowAnimationId) animateSnow();
+        });
+    </script>
+</body>
+</html>
